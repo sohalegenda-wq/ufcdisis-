@@ -10,7 +10,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "vfc-manager"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "542f8e47-37d9-46a2-b2a3-92e200068834"
 
 [vars]
 APP_NAME = "VFC Manager"
