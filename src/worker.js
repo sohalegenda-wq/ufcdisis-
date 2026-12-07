@@ -16,7 +16,7 @@ async function verifyTelegram(initData, token) {
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(check)))].map(b=>b.toString(16).padStart(2,"0")).join("");
   if (sig !== hash) return null;
   const authDate = Number(params.get("auth_date") || 0);
-  if (!authDate || Date.now()/1000-authDate > 86400) return null;
+  if (!authDate || authDate > Date.now()/1000 + 60 || Date.now()/1000-authDate > 86400) return null;
   try { return JSON.parse(params.get("user") || "null"); } catch { return null; }
 }
 
@@ -151,9 +151,23 @@ async function handleApi(req, env, url) {
       await log(env,user,"user.role",body.telegram_id+":"+body.role); return json({ok:true});
     }
     if (url.pathname==="/api/admin/approve" && req.method==="POST") {
-      await env.DB.prepare("UPDATE bouts SET status='approved',winner_fighter_id=?,method=?,round_no=?,time_text=?,result_note=? WHERE id=?")
-        .bind(body.winner_fighter_id,body.method,body.round_no,body.time_text,body.result_note||"",body.bout_id).run();
-      await log(env,user,"bout.approve",body.bout_id); return json({ok:true});
+      const bout=await env.DB.prepare("SELECT * FROM bouts WHERE id=?").bind(body.bout_id).first();
+      if (!bout) return json({error:"Бой не найден"},404);
+      if (user.role!=="owner" && bout.red_simulator_id!==user.telegram_id && bout.blue_simulator_id!==user.telegram_id) return json({error:"Этот бой вам не назначен"},403);
+      if (![bout.red_fighter_id,bout.blue_fighter_id].includes(body.winner_fighter_id)) return json({error:"Победитель должен быть одним из участников боя"},400);
+      if (!["decision_unanimous","decision_majority","ko","submission"].includes(body.method)) return json({error:"Некорректный метод завершения"},400);
+      if (body.manual_override && (typeof body.override_reason!=="string" || body.override_reason.trim().length<8)) return json({error:"Для ручной корректировки укажите причину (минимум 8 символов)"},400);
+      if (bout.status==="approved") return json({error:"Результат уже утверждён"},409);
+      const loser=body.winner_fighter_id===bout.red_fighter_id?bout.blue_fighter_id:bout.red_fighter_id;
+      await env.DB.batch([
+        env.DB.prepare("UPDATE bouts SET status='approved',winner_fighter_id=?,method=?,round_no=?,time_text=?,result_note=? WHERE id=?").bind(body.winner_fighter_id,body.method,body.round_no,body.time_text,body.result_note||"",body.bout_id),
+        env.DB.prepare("UPDATE fighters SET wins=wins+1,rating=rating+25 WHERE id=?").bind(body.winner_fighter_id),
+        env.DB.prepare("UPDATE fighters SET losses=losses+1,rating=MAX(0,rating-20) WHERE id=?").bind(loser)
+      ]);
+      await log(env,user,body.manual_override?"bout.manual_override":"bout.approve",body.bout_id+(body.manual_override?": "+body.override_reason:""));
+      const winnerName=await env.DB.prepare("SELECT name FROM fighters WHERE id=?").bind(body.winner_fighter_id).first();
+      for (const uid of [bout.red_user_id,bout.blue_user_id].filter(Boolean)) await telegram(env,uid,`<b>VFC • Результат боя</b>\nПобедитель: ${winnerName?.name||"Участник"}\n${body.manual_override?"Результат скорректирован организатором.":""}`);
+      return json({ok:true});
     }
     if (url.pathname==="/api/admin/adjust-balance" && req.method==="POST") {
       const delta=Math.trunc(Number(body.delta)||0);
@@ -177,9 +191,10 @@ export default {
  async fetch(req,env) {
   const url=new URL(req.url);
   try {
-   if(url.pathname==="/telegram/webhook" && req.method==="POST") return await telegramWebhook(req,env);
+   if(url.pathname==="/telegram/webhook" && req.method==="POST") { if (env.WEBHOOK_SECRET && req.headers.get("x-telegram-bot-api-secret-token")!==env.WEBHOOK_SECRET) return json({error:"Forbidden"},403); return await telegramWebhook(req,env); }
    if(url.pathname.startsWith("/api/")) return await handleApi(req,env,url);
-   return env.ASSETS.fetch(req);
+   if (env.ASSETS) return env.ASSETS.fetch(req);
+   return new Response("VFC Manager Worker is running. API: /api/health", {headers:{"content-type":"text/plain; charset=utf-8"}});
   } catch(e) { console.error(e); return json({error:"Внутренняя ошибка сервера"},500); }
  }
 };
