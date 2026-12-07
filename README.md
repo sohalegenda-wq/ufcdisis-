@@ -11,16 +11,15 @@ Telegram Mini App + Telegram bot webhook + Cloudflare Worker + D1.
 
 ## Deploy on Cloudflare
 
-1. Create a D1 database named `vfc-manager`.
-2. Copy its database ID into `wrangler.toml` instead of `REPLACE_WITH_D1_DATABASE_ID`.
-3. Run `npx wrangler d1 execute vfc-manager --remote --file=./schema.sql`.
-4. Add Worker secrets:
+1. D1 database `vfc-manager` has already been created and initialized in the connected Cloudflare account. Its ID is configured in `wrangler.toml`.
+2. The Worker has already been deployed at `https://vfc-manager.damal-mas123456789.workers.dev` and its workers.dev subdomain is enabled.
+3. To connect the Telegram bot, add Worker secrets:
    - `BOT_TOKEN`: Telegram bot token.
    - `ADMIN_IDS`: comma-separated Telegram numeric IDs of league owners.
    - `MINI_APP_URL`: deployed Worker URL, for example `https://vfc-manager.<subdomain>.workers.dev`.
-5. Deploy with `npx wrangler deploy`.
-6. Set the Telegram webhook to `https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<WORKER_URL>/telegram/webhook`.
-7. Set the Mini App URL in BotFather and make sure it matches `MINI_APP_URL`.
+4. Deploy later code changes with `npx wrangler deploy` (or upload through the Cloudflare dashboard).
+5. Set the Telegram webhook to `https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<WORKER_URL>/telegram/webhook`.
+6. After the Mini App static assets are deployed, set its URL in BotFather and configure `MINI_APP_URL` to the same URL.
 
 ## Local development
 
@@ -33,7 +32,7 @@ The Mini App API requires valid Telegram Web App `initData`. Opening the page di
 
 ## Important MVP notes
 
-This repository is a functional starter implementation, not a finished production league platform. The current version includes Telegram authentication, player profile, fighter selection, tournament and bout listing, strategy/plan intake storage, daily reward, training balance deductions, basic owner tools, and an admin inbox.
+The Worker API and D1 database are deployed. The root URL currently returns a Worker status message until the Mini App assets are deployed. This repository is a functional starter implementation, not a finished production league platform. The current version includes Telegram authentication, player profile, fighter selection, tournament and bout listing, strategy/plan intake storage, daily reward, training balance deductions, basic owner tools, and an admin inbox.
 
 Still required before a public launch: complete bout assignment and notification workflows, simulator-only result approval with audit reasons, deterministic combat engine and reproducible seed log, channel card scheduler/live publishing, reaction mini-game anti-cheat, shop/collection screens, full settings UI, rate limiting, robust input validation, and automated tests.
 
