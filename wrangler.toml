@@ -1,0 +1,18 @@
+name = "vfc-manager"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vfc-manager"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+APP_NAME = "VFC Manager"
+# Set BOT_TOKEN and ADMIN_IDS as Worker secrets/vars in Cloudflare.
+# ADMIN_IDS is a comma-separated list of Telegram numeric user IDs.
